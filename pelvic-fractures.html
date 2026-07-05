@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pelvic Fracture Segmentation — Tzlil Ovadia</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="project-page">
+
+<a href="index.html" class="back-link">← Back to all projects</a>
+
+<h1>Pelvic Fracture Segmentation from CT</h1>
+<p class="authors">Tzlil Ovadia, Ofri Baruch — supervised by <a href="https://www.cs.huji.ac.il/~josko/">Prof. Leo Joskowicz</a> (CASMIP Lab), mentored by Beniamin Diveroli</p>
+<p class="venue">Final project &middot; Hebrew University of Jerusalem</p>
+
+<div class="links">
+  <a href="pelvic-fractures-presentation.html">Interactive Presentation</a>
+  <a href="assets/papers/Pelvic_Fractures.pdf">Paper (PDF)</a>
+  <a href="index.html#projects">Other projects</a>
+</div>
+
+<section>
+  <h2>tl;dr</h2>
+  <p>
+    Detects and segments pelvic fractures from CT scans <em>without ever training on fractured bones</em>. The core idea is to treat fractures as an out-of-distribution signal against a well-segmented model of healthy anatomy: a 3D anatomy segmentation gives us a clean baseline, image-processing fine-tuning gives us a precise patient-specific mask, and the regions where the two disagree become fracture candidates — then a 3D corner detector and a consensus voting mechanism filter them into the final fracture map. Sidesteps the chronic shortage of annotated fracture data, and the pipeline transfers naturally to other bones.
+  </p>
+</section>
+
+<section>
+  <h2>Why this is hard</h2>
+  <p>
+    Pelvic fractures are a major source of mortality, especially in elderly patients. Fast and accurate triage from CT is critical, but the problem resists standard supervised learning for three reasons:
+  </p>
+  <ul>
+    <li><strong>Complex anatomy.</strong> The pelvis is a non-trivial 3D structure connecting spine and legs; nearby vessels and organs make missed fractures dangerous.</li>
+    <li><strong>Fracture variability.</strong> Size, shape, and location of fractures vary widely — a model trained on one fracture distribution won't generalize.</li>
+    <li><strong>Data scarcity.</strong> Labeled fracture-positive CT scans are expensive and inaccessible; deep models trained from scratch on small fracture datasets generalize poorly.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Method</h2>
+  <p>
+    The pipeline combines a pretrained 3D segmentation network with classical image-processing and 3D feature detection, all without any fracture-positive supervision.
+  </p>
+
+  <div class="figure">
+    <img src="assets/images/pelvic-diagram.jpg" alt="Methodology pipeline diagram">
+    <span class="caption"><strong>Diagram 1.</strong> Pipeline overview. Raw CT → TotalSegmentator pelvic ROI mask (1)(2) → per-bone statistics (μ, σ of voxel intensities) (3) → fine-tuned pelvic segmentation via image processing + thresholding → difference vs. TotalSegmentator's segmentation produces lump candidates (4)(5) → 3D corner-feature detection on the fine-tuned surface (6)(7) → consensus significance test on each lump using corner features in the same region (8)–(10) → final fracture predictions.</span>
+  </div>
+
+  <h3>1. Coarse anatomy: TotalSegmentator</h3>
+  <p>
+    Each CT volume is first passed through TotalSegmentator, which gives a robust ROI mask for the pelvic bones (sacrum, hips). This is the "healthy reference" — a 3D U-Net trained on broad anatomical structures, never on fracture data.
+  </p>
+
+  <h3>2. Patient-specific fine-tuning</h3>
+  <p>
+    From the masked ROI we estimate per-bone intensity statistics (μ, σ of voxel intensities) and refine the segmentation by image processing and per-bone thresholding. This produces a higher-fidelity mask that follows the actual bone boundaries in <em>this</em> scan — including bone fragments displaced by a fracture.
+  </p>
+
+  <h3>3. Lump candidates from segmentation disagreement</h3>
+  <p>
+    The difference between the coarse TotalSegmentator output and the fine-tuned segmentation is a natural fracture signal: TotalSegmentator was trained on healthy anatomy, so the regions where the patient-specific segmentation diverges are exactly the candidate lumps for displacement and breakage.
+  </p>
+
+  <h3>4. 3D corner detection</h3>
+  <p>
+    A 3D Harris-style corner detector runs over the fine-tuned bone surface. Real fractures produce sharp, corner-like geometric features on the surface; smooth healthy bone does not. This is the key geometric prior.
+  </p>
+
+  <h3>5. Consensus voting</h3>
+  <p>
+    The final classification step is a consensus significance test: each lump candidate is kept only if 3D corner features are sufficiently concentrated in the same region. This filters lumps that arise from segmentation noise (no associated sharp geometry) and retains only lumps that geometrically <em>look</em> like fractures.
+  </p>
+</section>
+
+<div class="figure">
+  <img src="assets/images/pelvic-pipeline.jpg" alt="Visual results across multiple cases">
+  <span class="caption"><strong>Fig. 7.</strong> Fracture segmentation pipeline across 14 evaluated cases (11 fracture-positive). Each horizontal triplet shows the pelvis segmentation (left), the overlaid lumps and corner features (center), and the detected fractures (right) — the final output of the pipeline.</span>
+</div>
+
+<section>
+  <h2>Results &amp; limitations</h2>
+  <p>
+    The pipeline produces accurate pelvis segmentation (measured by Dice and ASSD) even when fractures are present, and the consensus-based fracture classification reaches usable precision/recall/F1 on the 11 fracture-positive cases tested. The standout result is qualitative: the model works <em>without any fracture-positive training data</em>, which is the actual blocker in clinical deployment.
+  </p>
+  <p>
+    Known limitations: false positives concentrated around the sacrum (its naturally sharp morphology resembles corner features), the femur boundaries (segmentation discrepancies), and crack-style fractures that look more like surface edges than corners. Future work targets parameter optimization, broader datasets, and extending the methodology to other bones — the approach is not tied to pelvic anatomy.
+  </p>
+</section>
+
+<section>
+  <h2>Why it matters</h2>
+  <p>
+    Most "deep learning for medical imaging" assumes you can collect a large labeled dataset of the disease you care about. For many fracture types, you can't — the data is rare, expensive, and inconsistent across institutions. This project demonstrates that a careful combination of a well-trained healthy-anatomy model, classical image processing, and 3D geometric features can detect out-of-distribution pathology without ever seeing it during training. The pattern generalizes to other rare-pathology problems where data scarcity is the binding constraint.
+  </p>
+</section>
+
+<footer>
+  <p><a href="index.html">← Back to homepage</a></p>
+</footer>
+
+</main>
+</body>
+</html>

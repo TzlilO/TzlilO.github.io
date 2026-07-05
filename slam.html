@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Visual SLAM — Tzlil Ovadia</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="project-page">
+
+<a href="index.html" class="back-link">← Back to all projects</a>
+
+<h1>Visual SLAM: Stereo Trajectory Reconstruction</h1>
+<p class="authors">Tzlil Ovadia, Shlomi Adelman</p>
+<p class="venue">Computer Vision–Based Navigation (67604) &middot; Hebrew University of Jerusalem &middot; lecturers D. Arnon &amp; Dr. R. Vivanti</p>
+
+<div class="links">
+  <a href="https://github.com/TzlilOvadia/SLAM2">Code (GitHub)</a>
+  <a href="assets/papers/SLAM_final_project_report.pdf">Report (PDF)</a>
+  <a href="index.html#projects">Other projects</a>
+</div>
+
+<section>
+  <h2>tl;dr</h2>
+  <p>
+    A full stereo SLAM (<strong>S</strong>imultaneous <strong>L</strong>ocalization <strong>A</strong>nd <strong>M</strong>apping) pipeline on KITTI: deterministic per-frame pose estimation with consensus matching, PnP, and RANSAC; multi-frame feature tracking into a tracks database; local <em>Bundle Adjustment</em> over keyframe windows; and a global <em>Pose Graph Loop Closure</em> stage that closes drift accumulated along the full trajectory. The three stages compound: starting from a noisy ~35&nbsp;m absolute localization error, Bundle Adjustment cuts the maximum error to roughly 20&nbsp;m, and Loop Closure brings it down to about 3&nbsp;m across the entire 3,450-frame ride.
+  </p>
+</section>
+
+<section>
+  <h2>The pipeline</h2>
+  <ol>
+    <li>Initial trajectory estimation by consensus matching, PnP and RANSAC.</li>
+    <li>A features-tracking database that links the same physical points across many frames.</li>
+    <li>Local Bundle Adjustment over keyframe windows (factor graph optimization).</li>
+    <li>A pose graph built from the BA results.</li>
+    <li>Loop Closure on the pose graph, using a Mahalanobis-distance candidate search followed by consensus validation.</li>
+  </ol>
+  <p>
+    The input is a stream of stereo image pairs from KITTI; the output is the recovered vehicle trajectory. Core building blocks used along the way: feature detection/description, triangulation, PnP, RANSAC, consensus matching, SVD, least squares, intrinsic and extrinsic camera matrices, outlier rejection policies, and factor graphs.
+  </p>
+</section>
+
+<section>
+  <h2>Phase I — Initial estimate: consensus matching, PnP, RANSAC</h2>
+
+  <h3>Mapping and localization, alternated</h3>
+  <p>
+    Our input is pairs of stereo frames. We need (a) accurate camera poses along the path and (b) the 3D coordinates of notable points seen along the way. We alternate <em>mapping</em> and <em>localization</em>: build a point cloud for frame <code>i</code>, use it to estimate the pose of frame <code>i+1</code>, build a point cloud for <code>i+1</code>, and so on.
+  </p>
+
+  <h3>Feature matching, stereo-rectified</h3>
+  <p>
+    Each frame is two images (left/right). We detect features in each image — we tried SIFT and AKAZE and ended up using AKAZE — describe them, and match them between the left and right images of the same frame. Because the cameras are rectified, true matches share a <code>y</code> coordinate, so we drop any pair with non-equal <code>y</code> (up to a small threshold). This single rule throws out a huge fraction of outliers for free.
+  </p>
+
+  <h3>Triangulation and 3D points</h3>
+  <p>
+    For each pair of left/right matches, triangulation gives us a 3D point in the left camera's frame. We additionally reject 3D points that come out behind the camera (geometric impossibility — typically caused by mismatch where <code>x<sub>right</sub> &gt; x<sub>left</sub></code>) and very far 3D points (they are uninformative and numerically unstable). This is our point cloud for the frame.
+  </p>
+
+  <h3>Localization: PnP + RANSAC + consensus match</h3>
+  <p>
+    With the previous frame's point cloud and tracked features in the current frame, PnP recovers the camera pose. We wrap PnP in RANSAC to be robust to outliers, and use a <em>consensus match</em> as the supporter test: a feature is an inlier if its 3D point, when re-projected into <em>all four</em> images (left<sub>i-1</sub>, right<sub>i-1</sub>, left<sub>i</sub>, right<sub>i</sub>), lands close to the actually matched pixel in each. Agreement in all four images is a strong filter — much stronger than reprojection in a single view.
+  </p>
+  <p>
+    Composing the per-frame relative transformations gives us the initial estimate of the global trajectory. It's not great by itself (significant drift accumulates), but it's an honest starting point for the iterative methods that follow.
+  </p>
+</section>
+
+<section>
+  <h2>Building the feature-tracking database</h2>
+  <p>
+    A Bundle Adjustment factor graph needs to know <em>which</em> 3D landmarks are seen by <em>which</em> cameras, across many frames — not just consecutive ones. We extend the per-frame matching into multi-frame tracks: when a feature in frame <code>i</code> matches an existing track from frame <code>i-1</code>, we extend the track; otherwise we open a new one. The database stores, for every track, the frames it appears in, and for every frame, the tracks it sees.
+  </p>
+  <p>
+    These tracks are the connective tissue of the rest of the system. Their <em>distribution</em> of lengths matters: a higher median track length means more multi-view evidence per landmark, which means better-conditioned bundles.
+  </p>
+</section>
+
+<section>
+  <h2>Phase II — Bundle Adjustment</h2>
+
+  <h3>From Bayesian graph to factor graph</h3>
+  <p>
+    Under the standard assumptions — measurements normally distributed around their true projections, conditionally independent given the camera and landmark they depend on — the MAP estimate of cameras and landmarks reduces (via Bayes + Cholesky) to a non-linear least squares problem in the reprojection errors. This is exactly what Bundle Adjustment solves.
+  </p>
+  <p>
+    We use <strong>GTSAM</strong>'s Levenberg–Marquardt to optimize a factor graph whose vertices are cameras and landmarks and whose edges are projection constraints (each measurement of a landmark in a camera).
+  </p>
+
+  <h3>Bundle windows over keyframes</h3>
+  <p>
+    Optimizing the full trajectory in one shot would require inverting a huge information matrix — slow and numerically unstable. We instead solve local bundles over windows of consecutive frames bounded by <em>keyframes</em>. Keyframe selection is adaptive: from the last chosen keyframe, look at all tracks alive at it and pick the next keyframe at a distance equal to the &gt;82nd-percentile track length. The intuition: keyframes should be far enough apart that bundles see meaningfully different geometry, but close enough that most tracks survive the window.
+  </p>
+
+  <h3>What BA buys us</h3>
+  <p>
+    The initial PnP-only trajectory accumulates significant drift along the path, with a peak absolute localization error of about <strong>35&nbsp;m</strong>. Bundle Adjustment, by jointly optimizing all cameras and landmarks within each window and stitching the windows together, brings the peak error down to roughly <strong>20&nbsp;m</strong>.
+  </p>
+
+  <div class="figure">
+    <img src="assets/images/slam-ba-error.jpg" alt="Bundle Adjustment keyframe localization error over time">
+    <span class="caption"><strong>Fig. 3.2.</strong> Bird's-eye view of the BA-optimized trajectory against ground truth (right), and the BA keyframe absolute localization error over time (left, peaking around 20 m).</span>
+  </div>
+
+  <div class="callout">
+    <strong>An aside on dominant axes.</strong> Across the trajectory the ground-truth y-axis (height) varies by ~22&nbsp;m, while x and z vary by ~20,418 and ~5,800. In BA and Loop Closure, the height error is correspondingly small. Surprisingly, in the PnP-only initial estimate it's <em>y</em> that dominates the absolute error — a single bad pose in PnP's 2-frame window can spike vertical drift, and downstream stages have to clean it up.
+  </div>
+</section>
+
+<section>
+  <h2>Phase III — Pose Graph and Loop Closure</h2>
+
+  <h3>The pose graph</h3>
+  <p>
+    From the BA stage we get, for each keyframe-to-keyframe transition, a relative pose and its covariance. We throw away the intermediate frames and landmarks and keep only the keyframe poses, building a new factor graph — the <em>pose graph</em> — whose vertices are keyframe cameras and whose edges encode relative-pose constraints with their uncertainties.
+  </p>
+
+  <h3>Finding loops, in two passes</h3>
+  <p>
+    Loop closure adds new long-range constraints whenever the vehicle revisits a previously seen location. Computing a candidate loop closure between two frames via full consensus matching is expensive, so we filter candidates first by a cheaper test:
+  </p>
+  <ol>
+    <li><strong>Mahalanobis-distance gating.</strong> For the current camera <code>C<sub>n</sub></code> we estimate its relative covariance against each earlier camera <code>C<sub>i</sub></code> by summing covariances along the shortest path between them in the pose graph (Dijkstra on a covariance-determinant edge weight). Candidates whose Mahalanobis distance falls under a threshold are kept.</li>
+    <li><strong>Consensus validation.</strong> Each candidate is checked by running the same consensus-matching method we used in Phase I, between the two frames' images. We then refine with a tiny 2-frame bundle to get the precise relative pose and its covariance for the new edge.</li>
+  </ol>
+
+  <h3>Adaptive inlier threshold</h3>
+  <p>
+    A fixed inliers-ratio threshold for the consensus stage missed some real loops — correct closures whose match quality was modest because the two views were geometrically close but visually different. We swapped in an <em>adaptive</em> threshold proportional to the candidate's Mahalanobis distance from the gating stage: stronger geometric evidence relaxes the visual requirement, weaker geometric evidence tightens it. This recovered all the missed loops in the test sequence.
+  </p>
+
+  <div class="figure">
+    <img src="assets/images/slam-lc-error.jpg" alt="Loop Closure keyframe localization error over time">
+    <span class="caption"><strong>Fig. 3.3.</strong> Loop Closure-optimized trajectory against ground truth (right), and LC keyframe localization error over time (left, peaking around 3 m — an order of magnitude improvement over BA).</span>
+  </div>
+</section>
+
+<section>
+  <h2>Putting it all together</h2>
+  <p>
+    Each stage builds on the previous: Loop Closure depends on BA being well-converged, and BA depends on the deterministic estimate having reasonable initial poses. The compounded effect is striking:
+  </p>
+
+  <table class="results-table">
+    <thead>
+      <tr><th>Stage</th><th class="num">Peak absolute localization error</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>PnP + consensus (initial)</td><td class="num">~35 m</td></tr>
+      <tr><td>+ Bundle Adjustment</td><td class="num">~20 m</td></tr>
+      <tr><td>+ Loop Closure</td><td class="num">~3 m</td></tr>
+    </tbody>
+  </table>
+
+  <div class="figure">
+    <img src="assets/images/slam-trajectory.jpg" alt="Overlay of PnP, BA, LC and ground truth trajectories">
+    <span class="caption"><strong>Fig. 3.4.</strong> Bird's-eye views of the overlaid trajectories from PnP, Bundle Adjustment, and Loop Closure estimation, against the KITTI ground truth.</span>
+  </div>
+
+  <div class="figure">
+    <img src="assets/images/slam-final.jpg" alt="Final loop-closure-optimized trajectory with detected loops">
+    <span class="caption"><strong>Fig. 9.7.</strong> The final loop-closure-optimized trajectory after outliers in the BA tracks were rejected. Red markers indicate the detected loop sites that anchor the global trajectory.</span>
+  </div>
+</section>
+
+<section>
+  <h2>What I'd improve next</h2>
+  <p>
+    Runtime, more than anything. Real SLAM systems run at the camera's framerate. The current implementation is not real-time, but the work is naturally parallel — PnP per frame is embarrassingly parallel, and bundle windows can be solved independently. A multiprocess implementation of the BA and PnP stages would move the system closer to real-time without changing the math.
+  </p>
+  <p>
+    One subtler lesson: outliers in the feature tracks contaminate not just BA but also LC, because LC uses BA's relative poses as its initial estimate and its candidate covariances. We saw clear cases where BA-stage outliers produced skewed trajectories that LC could not fully correct. The right place to invest in robustness is upstream — better track curation before BA pays off twice.
+  </p>
+</section>
+
+<footer>
+  <p><a href="index.html">← Back to homepage</a></p>
+</footer>
+
+</main>
+</body>
+</html>

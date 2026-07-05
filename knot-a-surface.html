@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Knot-a-Surface — Tzlil Ovadia</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="project-page">
+
+<a href="index.html" class="back-link">← Back to all projects</a>
+
+<h1>Knot-a-Surface</h1>
+<p class="authors">M.Sc. thesis — work with <a href="https://sagiebenaim.github.io/">Prof. Sagie Benaim</a></p>
+<p class="venue">Hebrew University of Jerusalem &middot; under submission, ACM Transactions on Graphics (2026)</p>
+
+<div class="links">
+  <a href="assets/papers/Knot_a_Surface.pdf">Paper (PDF)</a>
+  <a href="index.html#projects">Other projects</a>
+</div>
+
+<section>
+  <h2>tl;dr</h2>
+  <p>
+    Existing 3D Gaussian Splatting (3DGS) methods optimize millions of unstructured Gaussians and then struggle to extract a coherent surface from them. <em>Knot-a-Surface</em> inverts that pipeline: we optimize an explicit C²-continuous NURBS surface, and the Gaussian splats emerge as <em>dependent</em> quantities derived from the surface's differential geometry. Position, rotation, and scale of every splat are determined by surface tangents, curvatures, and local parameterization density — they don't need to be learned. The result is a 10–50× more compact, inherently editable representation that still renders photorealistically via standard splat rasterization, and that yields watertight CAD-compatible surfaces by construction.
+  </p>
+</section>
+
+<div class="figure">
+  <img src="assets/images/knot-teaser.jpg" alt="NURBS surface deriving Gaussian planeoids">
+  <span class="caption"><strong>Fig. 1.</strong> Inverting the 3DGS paradigm: surfaces first, Gaussians second. Standard methods optimize millions of unstructured Gaussians, then struggle to extract surfaces. We invert this pipeline: explicit NURBS surfaces (left) define scene geometry, and Gaussian splats (right) are <em>derived</em> from surface calculus — position, rotation, and scale require no learning.</span>
+</div>
+
+<section>
+  <h2>Motivation</h2>
+  <p>
+    3D Gaussian Splatting achieves remarkable rendering quality and real-time inference, but its representation is fundamentally unstructured: free-floating Gaussians lack a coherent surface to belong to. This causes three persistent issues:
+  </p>
+  <ul>
+    <li><strong>Floaters.</strong> Spurious Gaussians in free space project as blurry view-dependent artifacts. Current practice masks them with aggressive pruning and high-degree spherical harmonics — heuristics rather than geometric reasoning.</li>
+    <li><strong>No principled resolution control.</strong> Densification protocols rely on accumulated gradients during training; a trained model cannot meaningfully increase or decrease its density without retraining.</li>
+    <li><strong>No watertight mesh extraction.</strong> Recovering a surface from splats requires post-hoc reconstruction, complicating downstream use in simulation, CAD, fabrication, and mixed reality.</li>
+  </ul>
+  <p>
+    Recent work like PGSR enforces multi-view photometric constraints on optimized splats — refining where splats <em>happen to be</em>, rather than solving the underlying structural problem.
+  </p>
+</section>
+
+<section>
+  <h2>Method</h2>
+
+  <h3>Surface-first formulation</h3>
+  <p>
+    The scene is represented as a small set of NURBS (Non-Uniform Rational B-Spline) patches. Each patch is parameterized by control points <code>P<sub>ij</sub></code>, a knot vector, and per-control-point appearance features (spherical harmonic coefficients and pre-activation opacity). All splat parameters at any UV sample <code>(u,v)</code> are derived from the surface:
+  </p>
+  <ul>
+    <li><strong>Position</strong> is direct evaluation: <code>μ = S(u,v)</code>.</li>
+    <li><strong>Rotation</strong> is the local tangent frame <code>R = [Ŝ<sub>u</sub>, Ŝ<sub>v</sub><sup>⊥</sup>, n]</code>, where <code>n</code> is the unit surface normal.</li>
+    <li><strong>Scale</strong> derives from derivative magnitudes <code>s = (‖S<sub>u</sub>‖Δu, ‖S<sub>v</sub><sup>⊥</sup>‖Δv, ε)</code>, with a thin-shell ε in the normal direction.</li>
+    <li><strong>Appearance</strong> (color, opacity) is interpolated from control features via the B-spline basis functions <code>N<sub>i,p</sub>(u) N<sub>j,q</sub>(v)</code>.</li>
+  </ul>
+  <p>
+    Gaussian rotation and scaling are not free parameters — they are geometric consequences of the underlying NURBS. This collapses the learnable parameter count and enforces surface coherence by construction.
+  </p>
+
+  <h3>Initialization</h3>
+  <p>
+    Given a calibrated image sequence, an initial point cloud is obtained from COLMAP structure-from-motion. The cloud is partitioned into <em>K</em> spatially-coherent components, and for each one a NURBS patch is fit by minimizing point-to-surface distance with a Laplacian smoothness regularizer. Control features are seeded from local color averages and a constant pre-activation opacity.
+  </p>
+
+  <h3>Adaptive surface refinement</h3>
+  <p>
+    Where 3DGS densifies by cloning Gaussians based on view-space gradient magnitude, we refine the <em>surface</em> via knot insertion. Knot insertion is the standard B-spline operation that locally increases control density while preserving global C² continuity — no floaters can spawn, because new members are always part of the surface. The subdivision criterion uses intrinsic surface properties (Eikonal-style geometric error measured across U and V spans) rather than per-Gaussian statistics.
+  </p>
+
+  <div class="figure">
+    <img src="assets/images/knot-subdivision.jpg" alt="Adaptive knot insertion: U and V error analysis">
+    <span class="caption"><strong>Fig. 3.</strong> Adaptive subdivision analysis. After adaptive knot insertion, control features concentrate where measured geometric error is highest. Redundant control points in planar, homogeneous regions are pruned. The final control net balances detail and compactness.</span>
+  </div>
+</section>
+
+<section>
+  <h2>What this buys you</h2>
+  <ul>
+    <li><strong>Compactness.</strong> Complex surfaces are described by relatively few control points; SOTA-comparable rendering at under 5% of the parameters.</li>
+    <li><strong>No floaters.</strong> By construction — every splat lives on a surface.</li>
+    <li><strong>Resolution scaling without retraining.</strong> Knot insertion / removal lets you sample the same trained surface at any density at inference time.</li>
+    <li><strong>Multi-surface decomposition.</strong> The K-component initialization gives semantically meaningful surface separation (foreground/background, walls/floors/objects), each with its own appropriately-sized control net.</li>
+    <li><strong>CAD-ready output.</strong> Direct extraction of C²-continuous NURBS patches, compatible with standard mesh and CAD pipelines.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Takeaway</h2>
+  <p>
+    The dichotomy between implicit expressiveness (NeRF) and explicit efficiency (3DGS) is a false one. A continuous parametric surface backbone gives 3DGS the geometric structure it has been missing, while preserving the real-time rendering characteristics that make splatting practical. The thesis argues this is a more honest starting point for structured differentiable rendering — geometry-aware neural rendering, surface editing, and physics-based simulation directly from multi-view observations.
+  </p>
+</section>
+
+<footer>
+  <p><a href="index.html">← Back to homepage</a></p>
+</footer>
+
+</main>
+</body>
+</html>

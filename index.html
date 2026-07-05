@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tzlil Ovadia — 3D Computer Vision Researcher</title>
+<meta name="description" content="Tzlil Ovadia. 3D Computer Vision researcher and algorithm developer. Multi-view geometry, SLAM, NeRF, Gaussian Splatting, NURBS.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+<header class="bio">
+  <h1>Tzlil Ovadia</h1>
+  <p class="subtitle">3D Computer Vision &middot; Algorithm Research &amp; Development</p>
+  <p class="contact">
+    Jerusalem, Israel &nbsp;&middot;&nbsp;
+    <a href="mailto:tzlil.ovadia@mail.huji.ac.il">Email</a> &nbsp;&middot;&nbsp;
+    <a href="https://www.linkedin.com/in/tzlil-ovadia">LinkedIn</a> &nbsp;&middot;&nbsp;
+    <a href="https://github.com/TzlilOvadia">GitHub</a> &nbsp;&middot;&nbsp;
+    <a href="assets/cv/Tzlil_Ovadia_CV.pdf">CV (PDF)</a>
+  </p>
+</header>
+
+<section class="about">
+  <p>
+    I build end-to-end 3D perception pipelines that turn raw sensor data into precise spatial intelligence — across classical multi-view geometry, SLAM, and neural 3D representations. I'm drawn to non-standard geometric and mathematical problems solved from first principles.
+  </p>
+  <p>
+    I hold an M.Sc. in Computer Science from the Hebrew University of Jerusalem (GPA 93.5) under <a href="https://sagiebenaim.github.io/">Prof. Sagie Benaim</a>, where my thesis introduced a continuous B-Spline surface representation for 3D reconstruction. Currently algorithm engineer and technical lead at Way2Deep; previously at Medida (iPhone-based 3D measurement) and as a CV co-founder in a confidential medical startup. Captain (res.), airborne intelligence.
+  </p>
+</section>
+
+<section class="projects">
+  <h2>Selected projects</h2>
+
+  <article class="project">
+    <a class="project-thumb" href="knot-a-surface.html">
+      <img src="assets/images/knot-teaser.jpg" alt="NURBS surface deriving Gaussian planeoids">
+    </a>
+    <div class="project-text">
+      <h3><a href="knot-a-surface.html">Knot-a-Surface: NURBS-driven 3D Gaussian Splatting</a></h3>
+      <p class="meta">M.Sc. thesis &middot; Prof. Sagie Benaim &middot; ACM Trans. Graph. submission</p>
+      <p>
+        Inverts the 3DGS paradigm: explicit C²-continuous NURBS surfaces define scene geometry, and Gaussian splats are derived from differential surface calculus — no learning needed for splat position, rotation, or scale. The result is a 10–50× more compact, inherently editable representation that still renders photorealistically.
+      </p>
+      <p class="tags">NURBS &middot; 3D Gaussian Splatting &middot; Differentiable Rendering &middot; Surface Reconstruction</p>
+    </div>
+  </article>
+
+  <article class="project">
+    <a class="project-thumb" href="slam.html">
+      <img src="assets/images/slam-trajectory.jpg" alt="Trajectory comparison: PnP, BA, Loop Closure vs ground truth">
+    </a>
+    <div class="project-text">
+      <h3><a href="slam.html">Visual SLAM: Stereo Trajectory Reconstruction</a></h3>
+      <p class="meta">Hebrew University &middot; Computer-Vision-Based Navigation</p>
+      <p>
+        Full stereo SLAM pipeline on KITTI, from consensus matching and PnP&nbsp;+&nbsp;RANSAC to GTSAM bundle adjustment and pose-graph loop closure. Reduced absolute localization error from ~35&nbsp;m (PnP initial estimate) to ~20&nbsp;m (BA) and finally ~3&nbsp;m (LC) across the full 3,450-frame trajectory.
+      </p>
+      <p class="tags">SLAM &middot; Bundle Adjustment &middot; Loop Closure &middot; GTSAM &middot; KITTI</p>
+    </div>
+  </article>
+
+  <article class="project">
+    <a class="project-thumb" href="pelvic-fractures.html">
+      <img src="assets/images/pelvic-pipeline.jpg" alt="Pelvic fracture detection pipeline">
+    </a>
+    <div class="project-text">
+      <h3><a href="pelvic-fractures.html">Pelvic Fracture Segmentation from CT</a></h3>
+      <p class="meta">Final project &middot; Prof. Leo Joskowicz, CASMIP Lab</p>
+      <p>
+        Detects and segments pelvic fractures from CT without training on fracture-positive data. A 3D U-Net trained only on healthy anatomy provides a baseline segmentation; a 3D corner detector and consensus voting mechanism then localize out-of-distribution fracture regions — turning the absence of fracture data into a working model.
+      </p>
+      <p class="tags">Medical Imaging &middot; 3D U-Net &middot; Anomaly Detection &middot; Out-of-Distribution</p>
+    </div>
+  </article>
+
+  <div class="callout">
+    <strong>Live interactive presentations:</strong>
+    <a href="https://tzlilo.github.io/Knot-a-Surface/presentation_interview.html">Knot-a-Surface ↗</a> &middot;
+    <a href="https://tzlilo.github.io/PelvicFractureSegmentator/">Pelvic Fracture Segmentation ↗</a>
+  </div>
+
+</section>
+
+<section class="experience">
+  <h2>Experience</h2>
+  <dl>
+    <dt>Algorithm Engineer &amp; Technical Lead &middot; <strong>Way2Deep</strong></dt>
+    <dd>Mar 2026 – Present. Lead end-to-end algorithm development for 3D spatial reconstruction and physics-based signal modeling, bridging classical signal processing with modern deep learning.</dd>
+
+    <dt>Computer Vision Researcher &middot; <strong>Medida</strong></dt>
+    <dd>Oct 2024 – Mar 2025. Built an iPhone-based measurement tool accurate to under 0.1&nbsp;inch from handheld capture; production work across COLMAP, 3D&nbsp;Gaussian Splatting, and SLAM pipelines.</dd>
+
+    <dt>Co-Founder &amp; CV Researcher &middot; <strong>Confidential medical startup</strong></dt>
+    <dd>May 2023 – May 2024. Built an end-to-end detection-and-segmentation model for dental anomalies by distilling foundation models (SAM, DINO); reached MVP in under half the planned time.</dd>
+
+    <dt>3D Computer Vision Researcher, Reserve &middot; <strong>8200 Studio, IDF</strong></dt>
+    <dd>2025 – Present.</dd>
+
+    <dt>Airborne Intelligence Expert &middot; <strong>Israeli Air Force, IDF</strong> (Captain)</dt>
+    <dd>Mar 2013 – Jan 2019.</dd>
+  </dl>
+</section>
+
+<section class="education">
+  <h2>Education</h2>
+  <dl>
+    <dt>M.Sc. Computer Science &middot; <strong>Hebrew University of Jerusalem</strong></dt>
+    <dd>2023 – 2025 &middot; GPA 93.5 &middot; Thesis with Prof. Sagie Benaim.</dd>
+
+    <dt>B.Sc. Electrical Engineering &amp; Computer Science &middot; <strong>Hebrew University of Jerusalem</strong></dt>
+    <dd>2019 – 2023 &middot; GPA 86.5 &middot; Dean's List '22–'23.</dd>
+  </dl>
+</section>
+
+<footer>
+  <p>Last updated June 2026 &middot; <a href="mailto:tzlil.ovadia@mail.huji.ac.il">tzlil.ovadia@mail.huji.ac.il</a></p>
+</footer>
+
+</main>
+</body>
+</html>

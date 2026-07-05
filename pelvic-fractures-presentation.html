@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fractures Auto Segmentation Model — Tzlil Ovadia &amp; Ofri Baruch</title>
+<meta name="description" content="Pelvic fracture detection from CT without ever training on a fractured bone — interactive presentation.">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=Inter:wght@400;500;600&display=swap');
+
+:root{
+  --ink:#1a1a1a;
+  --ink-soft:#4a4a4a;
+  --link:#1a3a6b;      /* "ours" accent */
+  --baseline:#8a7860;  /* baseline/comparison accent */
+  --alert:#c0392b;     /* reserved for the one caveat callout + limitations marker */
+  --rule:#d9d9d9;
+  --bg:#fdfdfb;
+  --tag-bg:#f0eee8;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--ink);
+  font-family:'Source Serif 4',Georgia,'Times New Roman',serif;-webkit-font-smoothing:antialiased}
+body{overflow:hidden}
+
+/* ---- slide mechanics ---- */
+.deck{position:relative;width:100vw;height:100vh}
+.slide{
+  position:absolute;inset:0;
+  display:flex;align-items:center;justify-content:center;
+  padding:6vh 7vw 8vh;
+  opacity:0;visibility:hidden;
+  transition:opacity .35s ease;
+}
+.slide.active{opacity:1;visibility:visible;z-index:2}
+.slide-inner{max-width:980px;width:100%;max-height:100%;overflow-y:auto}
+
+.slide-tag{
+  font-family:'Inter',system-ui,sans-serif;font-size:.72rem;font-weight:600;
+  text-transform:uppercase;letter-spacing:.08em;color:var(--ink-soft);margin-bottom:.9rem;
+}
+h1.claim{font-size:2rem;font-weight:600;line-height:1.22;margin:0 0 .6rem;letter-spacing:-0.01em}
+.slide-inner p.lede{font-style:italic;color:var(--ink-soft);font-size:1.05rem;margin:0 0 1.2rem;max-width:640px}
+
+/* bullets */
+ul.bullets{list-style:none;margin:1.4rem 0 0;padding:0}
+ul.bullets li{
+  font-size:1.15rem;margin:0 0 1rem;padding-left:1.1rem;position:relative;line-height:1.5;
+}
+ul.bullets li::before{content:"—";position:absolute;left:0;color:var(--ink-soft)}
+ul.bullets li strong{font-weight:700;color:var(--ink)}
+
+/* figure */
+.figure{margin:1.2rem 0 0;text-align:center}
+.figure img{max-width:100%;max-height:52vh;height:auto;border:1px solid var(--rule);background:#fff;cursor:zoom-in}
+.figure .cap{display:block;margin-top:.55rem;font-size:.85rem;color:var(--ink-soft);font-style:italic;text-align:left}
+
+/* two/three col */
+.cols{display:flex;gap:1.6rem;align-items:flex-start;margin-top:1rem}
+.cols > div{flex:1;min-width:0}
+.cols .figure img{max-height:38vh}
+
+/* results table (mirrors portfolio .results-table) */
+table.results{width:100%;border-collapse:collapse;margin:1.2rem 0 0;font-family:'Inter',system-ui,sans-serif;font-size:.92rem}
+table.results th,table.results td{padding:.55rem .9rem;text-align:left;border-bottom:1px solid var(--rule)}
+table.results th{font-weight:600;color:var(--ink-soft);text-transform:uppercase;font-size:.72rem;letter-spacing:.05em}
+table.results td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.results tr.ours td{font-weight:600;color:var(--link)}
+table.results tr.baseline td{color:var(--baseline)}
+
+.callout{background:var(--tag-bg);padding:.9rem 1.1rem;margin:1.2rem 0 0;font-size:.98rem;border-left:3px solid var(--link)}
+.callout.alert{border-left-color:var(--alert)}
+.callout q{font-style:italic}
+.callout .confounds{display:block;margin-top:.4rem;font-family:'Inter',system-ui,sans-serif;font-size:.78rem;
+  text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);font-style:normal}
+
+/* title slide */
+#s1 .slide-inner{text-align:center}
+#s1 .authors{font-family:'Inter',system-ui,sans-serif;color:var(--ink-soft);font-size:1.02rem;margin:.2rem 0}
+#s1 .venue{font-family:'Inter',system-ui,sans-serif;color:var(--ink-soft);font-size:.88rem;margin:0 0 1.4rem}
+#s1 hr{border:none;border-top:1px solid var(--rule);width:120px;margin:1.4rem auto}
+#s1 p.lede{margin:0 auto;text-align:center}
+
+/* closing slide */
+#s12 .credits-rule{border:none;border-top:1px solid var(--rule);margin:1.6rem 0 1.2rem}
+#s12 .credits{font-family:'Inter',system-ui,sans-serif;color:var(--ink-soft);font-size:.92rem;text-align:center}
+
+/* limitations two-col */
+#s10 .cols{align-items:center}
+#s10 .cols .figure img{max-height:220px;max-width:220px}
+
+/* pipeline diagram + step walkthrough */
+.diagram-wrap{position:relative;display:inline-block;max-width:100%}
+.diagram-wrap img{display:block;max-width:100%;max-height:42vh;width:auto;border:1px solid var(--rule);background:#fff}
+.step-box{
+  position:absolute;border:2px solid var(--link);border-radius:6px;background:rgba(26,58,107,.08);
+  opacity:0;transition:opacity .25s ease;pointer-events:none;
+}
+.step-box.active{opacity:1}
+.step-caps{margin-top:.8rem;min-height:1.6em}
+.step-caption{display:none;font-size:1rem;color:var(--ink)}
+.step-caption.active{display:block}
+.step-chips{display:flex;gap:.5rem;margin-top:.7rem;justify-content:center}
+.step-chip{
+  width:1.7rem;height:1.7rem;border-radius:50%;border:1px solid var(--rule);
+  font-family:'Inter',system-ui,sans-serif;font-size:.78rem;color:var(--ink-soft);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;background:#fff;
+}
+.step-chip:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.step-chip.active{background:var(--link);border-color:var(--link);color:#fff}
+
+/* equation */
+.equation{
+  text-align:center;font-family:'Inter',system-ui,sans-serif;font-size:1.15rem;color:var(--ink);
+  margin:1rem 0 0;padding:.7rem 0;
+}
+.equation .alpha{color:var(--link);font-weight:600}
+
+/* filmstrip */
+.filmstrip{display:flex;gap:.6rem;margin-top:.9rem;justify-content:center;flex-wrap:wrap}
+.filmstrip img{height:15vh;width:auto;border:1px solid var(--rule);background:#fff;cursor:zoom-in}
+
+/* nav chrome */
+#progress{position:fixed;left:0;bottom:0;height:2px;background:var(--link);width:0;z-index:50;transition:width .3s ease}
+#progress-track{position:fixed;left:0;right:0;bottom:0;height:2px;background:var(--rule);z-index:49}
+#counter{position:fixed;right:1.1rem;bottom:.9rem;font-family:'Inter',system-ui,sans-serif;font-size:.78rem;color:var(--ink-soft);z-index:50}
+#hint{position:fixed;left:50%;bottom:.9rem;transform:translateX(-50%);font-family:'Inter',system-ui,sans-serif;font-size:.72rem;color:var(--ink-soft);opacity:.75;z-index:50;white-space:nowrap}
+
+/* lightbox */
+.lightbox{position:fixed;inset:0;background:rgba(20,20,20,.94);display:none;align-items:center;justify-content:center;z-index:1000;cursor:zoom-out}
+.lightbox.open{display:flex}
+.lightbox img{max-width:92vw;max-height:92vh;border:1px solid #fff}
+
+@media (max-width:760px){
+  h1.claim{font-size:1.4rem}
+  ul.bullets li{font-size:1rem}
+  .cols{flex-direction:column}
+  #hint{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="deck">
+
+<!-- 1: Title -->
+<section class="slide active" id="s1"><div class="slide-inner">
+  <h1 class="claim">A fracture detector that never saw a fracture.</h1>
+  <p class="authors">Tzlil Ovadia &amp; Ofri Baruch</p>
+  <p class="venue">Supervised by Prof. Leo Joskowicz · CASMIP Lab, HUJI · mentored by Beniamin Diveroli</p>
+  <hr>
+  <p class="lede">Pelvic fracture segmentation from CT, trained only on healthy anatomy — a fracture reveals itself as the disagreement between a generic healthy model and a patient-specific reading of the same scan.</p>
+</div></section>
+
+<!-- 2: Why it's hard -->
+<section class="slide" id="s2"><div class="slide-inner">
+  <div class="slide-tag">Motivation</div>
+  <h1 class="claim">Three things make this problem genuinely hard.</h1>
+  <ul class="bullets">
+    <li><strong>Complex, high-risk anatomy</strong> — dense structures, nearby vessels and organs.</li>
+    <li><strong>Fracture variability</strong> — size, shape and location differ case to case.</li>
+    <li><strong>Data scarcity</strong> — labeled fracture-positive CT scans are rare and costly.</li>
+  </ul>
+</div></section>
+
+<!-- 3: Method overview -->
+<section class="slide" id="s3"><div class="slide-inner">
+  <div class="slide-tag">Method — Overview</div>
+  <h1 class="claim">Detect a fracture as a disagreement, not a class.</h1>
+  <p class="lede">Model healthy anatomy well, then flag where a patient-specific reading disagrees with it.</p>
+  <div class="diagram-wrap">
+    <img src="assets/images/pelvic-presentation/diagram-pipeline.png" alt="Five-step pipeline diagram">
+    <div class="step-box" style="left:0%;top:0%;width:37%;height:100%"></div>
+    <div class="step-box" style="left:21%;top:76%;width:34%;height:24%"></div>
+    <div class="step-box" style="left:40%;top:48%;width:31%;height:26%"></div>
+    <div class="step-box" style="left:36%;top:0%;width:36%;height:22%"></div>
+    <div class="step-box" style="left:56%;top:23%;width:44%;height:24%"></div>
+  </div>
+  <div class="step-caps">
+    <p class="step-caption">Click a number: <strong>1.</strong> TotalSegmentator gives a robust, healthy-looking ROI baseline.</p>
+    <p class="step-caption"><strong>2.</strong> Per-bone intensity stats + Chan-Vese fine-tune the mask to this patient.</p>
+    <p class="step-caption"><strong>3.</strong> The difference between the two masks proposes fracture lumps.</p>
+    <p class="step-caption"><strong>4.</strong> A 3D corner detector flags sharp geometry on the fine-tuned surface.</p>
+    <p class="step-caption"><strong>5.</strong> A lump becomes a fracture only if corners concentrate there (≥ α).</p>
+  </div>
+  <div class="step-chips">
+    <div class="step-chip" data-step="1" tabindex="0" role="button" aria-label="Step 1">1</div>
+    <div class="step-chip" data-step="2" tabindex="0" role="button" aria-label="Step 2">2</div>
+    <div class="step-chip" data-step="3" tabindex="0" role="button" aria-label="Step 3">3</div>
+    <div class="step-chip" data-step="4" tabindex="0" role="button" aria-label="Step 4">4</div>
+    <div class="step-chip" data-step="5" tabindex="0" role="button" aria-label="Step 5">5</div>
+  </div>
+</div></section>
+
+<!-- 4: TotalSegmentator -> fine-tuning -->
+<section class="slide" id="s4"><div class="slide-inner">
+  <div class="slide-tag">Method — Steps 1–2</div>
+  <h1 class="claim">Fine-tuning on the patient turns a generic atlas into a precise mask.</h1>
+  <div class="cols">
+    <div class="figure">
+      <img src="assets/images/pelvic-presentation/fig2-totalseg-vs-gt.png" alt="Ground truth segmentation on the left vs TotalSegmentator's segmentation on the right, for two cases" onclick="openLightbox(this.src);event.stopPropagation();">
+      <span class="cap">Fig. 2 — each pair: ground truth (left) vs. TotalSegmentator's segmentation (right), for two cases.</span>
+    </div>
+    <div class="figure">
+      <img src="assets/images/pelvic-presentation/fig3-finetuned-vs-totalseg.png" alt="Our fine-tuned segmentation on the left vs TotalSegmentator's segmentation on the right, Case 1 and Case 2" onclick="openLightbox(this.src);event.stopPropagation();">
+      <span class="cap">Fig. 3 — our fine-tuned result (left) vs. TotalSegmentator's segmentation (right), Case 1 and Case 2.</span>
+    </div>
+  </div>
+  <p class="lede" style="text-align:center;margin:1rem auto 0">Same anatomy, sharper boundary — fragments included.</p>
+</div></section>
+
+<!-- 5: Lump candidates -->
+<section class="slide" id="s5"><div class="slide-inner">
+  <div class="slide-tag">Method — Step 3</div>
+  <h1 class="claim">Disagreement between the two segmentations proposes fracture sites.</h1>
+  <div class="figure">
+    <img src="assets/images/pelvic-presentation/fig4-lumps-roi.png" alt="Lump candidates from segmentation disagreement" onclick="openLightbox(this.src);event.stopPropagation();">
+    <span class="cap">Fig. 4 — left to right: fine-tuned segmentation, TotalSegmentator segmentation, candidate lump ROIs from their difference.</span>
+  </div>
+</div></section>
+
+<!-- 6: Corner detection + voting -->
+<section class="slide" id="s6"><div class="slide-inner">
+  <div class="slide-tag">Method — Steps 4–5</div>
+  <h1 class="claim">Corners vote; a lump crosses the fracture threshold at α = 0.05.</h1>
+  <div class="equation">lump is a fracture &nbsp;⟺&nbsp; score(lump, corners) ≥ <span class="alpha">α</span>, &nbsp;<span class="alpha">α</span> = 0.05</div>
+  <div class="cols">
+    <div class="figure">
+      <img src="assets/images/pelvic-presentation/fig5-corner-detection-k.png" alt="3D corner detection at varying k" onclick="openLightbox(this.src);event.stopPropagation();">
+      <span class="cap">Fig. 5 — 3D corner response at k ∈ {0.02, 0.03, 0.04, 0.05}, threshold 0.01. Click to enlarge.</span>
+    </div>
+    <div class="figure">
+      <img src="assets/images/pelvic-presentation/fig6-voting-mechanism.png" alt="Consensus voting mechanism" onclick="openLightbox(this.src);event.stopPropagation();">
+      <span class="cap">Fig. 6 — corner features (turquoise) concentrated inside a lump (red) confirm a fracture.</span>
+    </div>
+  </div>
+</div></section>
+
+<!-- 7: Segmentation results -->
+<section class="slide" id="s7"><div class="slide-inner">
+  <div class="slide-tag">Results — Segmentation</div>
+  <h1 class="claim">Segmentation quality matches nnU-Net on both test cases.</h1>
+  <table class="results">
+    <thead><tr><th>Case</th><th>Method</th><th>Dice</th><th>ASSD (mm)</th></tr></thead>
+    <tbody>
+      <tr class="ours"><td>1</td><td>Ours</td><td class="num">0.84</td><td class="num">6.64 ± 0.04</td></tr>
+      <tr class="baseline"><td>1</td><td>nnU-Net</td><td class="num">0.84</td><td class="num">6.43 ± 0.04</td></tr>
+      <tr class="ours"><td>2</td><td>Ours</td><td class="num">0.86</td><td class="num">4.20 ± 0.02</td></tr>
+      <tr class="baseline"><td>2</td><td>nnU-Net</td><td class="num">0.85</td><td class="num">4.20 ± 0.024</td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<!-- 8: Fracture detection results -->
+<section class="slide" id="s8"><div class="slide-inner">
+  <div class="slide-tag">Results — Fracture Detection</div>
+  <h1 class="claim">Higher recall, lower precision, at a stricter overlap threshold.</h1>
+  <table class="results">
+    <thead><tr><th>Method</th><th>Cases</th><th>Precision</th><th>Recall</th><th>IoU threshold</th></tr></thead>
+    <tbody>
+      <tr class="ours"><td>Ours</td><td class="num">11</td><td class="num">0.6212</td><td class="num">0.825</td><td class="num">40%</td></tr>
+      <tr class="baseline"><td>Ukai et al.</td><td class="num">93</td><td class="num">0.907</td><td class="num">0.805</td><td class="num">10%</td></tr>
+    </tbody>
+  </table>
+  <div class="callout alert">
+    <q>A direct comparison may not be entirely valid and should be approached with caution.</q>
+    <span class="confounds">different IoU thresholds · different case counts</span>
+  </div>
+</div></section>
+
+<!-- 9: Real case gallery -->
+<section class="slide" id="s9"><div class="slide-inner">
+  <div class="slide-tag">Results — Real Cases</div>
+  <h1 class="claim">Across 14 CT scans, the pattern holds.</h1>
+  <div class="figure">
+    <img src="assets/images/pelvic-presentation/fig7-gallery.png" alt="Full results gallery across 14 cases" style="max-height:38vh" onclick="openLightbox(this.src);event.stopPropagation();">
+    <span class="cap">Fig. 7 — pipeline output on 14 evaluated cases (11 fracture-positive): pelvis segmentation, overlaid lumps + corner features, final fracture prediction. Click to enlarge.</span>
+  </div>
+  <div class="filmstrip">
+    <img src="assets/images/pelvic-presentation/case1-mesh-heatmap.png" alt="Case 1 mesh and heatmap" onclick="openLightbox(this.src);event.stopPropagation();">
+    <img src="assets/images/pelvic-presentation/case2-mesh-heatmap.png" alt="Case 2 mesh and heatmap" onclick="openLightbox(this.src);event.stopPropagation();">
+    <img src="assets/images/pelvic-presentation/case2-crack.png" alt="Case 2 visible crack" onclick="openLightbox(this.src);event.stopPropagation();">
+    <img src="assets/images/pelvic-presentation/case3-crack-oblique.png" alt="Case 3 visible crack, oblique view" onclick="openLightbox(this.src);event.stopPropagation();">
+    <img src="assets/images/pelvic-presentation/case5-void.png" alt="Case 5 fracture void" onclick="openLightbox(this.src);event.stopPropagation();">
+  </div>
+  <span class="cap" style="text-align:center;display:block">Selected 3D reconstructions — fracture lines and lumps visible.</span>
+</div></section>
+
+<!-- 10: Limitations -->
+<section class="slide" id="s10"><div class="slide-inner">
+  <div class="slide-tag">Limitations</div>
+  <h1 class="claim">Three failure modes, each tied to a specific anatomy or fracture type.</h1>
+  <div class="cols">
+    <div>
+      <ul class="bullets">
+        <li><strong>Sacrum false positives</strong> — its naturally sharp shape mimics corners.</li>
+        <li><strong>Femur boundary errors</strong> — segmentation discrepancies trigger false lumps.</li>
+        <li><strong>Crack-style fractures</strong> — surface-edge cracks evade a corner-based method.</li>
+      </ul>
+    </div>
+    <div class="figure">
+      <img src="assets/images/pelvic-presentation/case9-sacrum-marker.png" alt="Sacrum false positive marker" onclick="openLightbox(this.src);event.stopPropagation();">
+      <span class="cap">A sacrum false positive — sharp healthy morphology reads as a corner.</span>
+    </div>
+  </div>
+</div></section>
+
+<!-- 11: Why it matters -->
+<section class="slide" id="s11"><div class="slide-inner" style="text-align:center;max-width:620px;margin:0 auto">
+  <div class="slide-tag">Why It Matters</div>
+  <h1 class="claim">A healthy-anatomy prior generalizes wherever data is scarce and pathology is rare.</h1>
+  <p style="font-size:1.05rem;line-height:1.65;margin-top:1rem">
+    Most deep learning for medical imaging assumes a large labeled dataset of the exact pathology you're after.
+    For many fracture types you can't get that. This project shows that a well-trained healthy-anatomy model,
+    classical image processing, and 3D geometric features can flag out-of-distribution pathology without ever
+    seeing it during training — a pattern that extends to other rare, data-scarce diagnostic problems.
+  </p>
+</div></section>
+
+<!-- 12: Future work + closing -->
+<section class="slide" id="s12"><div class="slide-inner">
+  <div class="slide-tag">Future Work</div>
+  <h1 class="claim">What's next.</h1>
+  <ul class="bullets">
+    <li><strong>Parameter optimization</strong> — tune k and α per case.</li>
+    <li><strong>Broader datasets</strong> — evaluate beyond 14 scans.</li>
+    <li><strong>Other bones</strong> — the method isn't pelvis-specific.</li>
+  </ul>
+  <hr class="credits-rule">
+  <p class="credits">Tzlil Ovadia &amp; Ofri Baruch · Supervised by Prof. Leo Joskowicz, CASMIP Lab, HUJI · Mentored by Beniamin Diveroli</p>
+</div></section>
+
+</div>
+
+<div id="progress-track"></div>
+<div id="progress"></div>
+<div id="counter">1 / 12</div>
+<div id="hint">click or → to continue · ← back</div>
+
+<div class="lightbox" id="lightbox" onclick="this.classList.remove('open')"><img id="lightbox-img" src="" alt=""></div>
+
+<script>
+(function(){
+  var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+  var total = slides.length;
+  var cur = 0;
+  var s3Index = slides.findIndex(function(s){return s.id==='s3';});
+  var s3Step = 0; // 0..5, walk-through state for the pipeline diagram slide
+
+  function render(){
+    slides.forEach(function(s,i){ s.classList.toggle('active', i===cur); });
+    document.getElementById('progress').style.width = (cur/(total-1)*100) + '%';
+    document.getElementById('counter').textContent = (cur+1) + ' / ' + total;
+  }
+
+  function goTo(n){
+    var target = Math.max(0, Math.min(total-1, n));
+    if (target === s3Index) {
+      // entering slide 3 backward (from a later slide) resumes fully revealed;
+      // entering forward (from slide 2) starts the walkthrough from scratch.
+      s3Step = (target < cur) ? 5 : 0;
+      highlightStep(s3Step);
+    }
+    cur = target;
+    render();
+  }
+
+  function highlightStep(n){
+    var s3 = slides[s3Index];
+    var boxes = s3.querySelectorAll('.step-box');
+    var caps = s3.querySelectorAll('.step-caption');
+    var chips = s3.querySelectorAll('.step-chip');
+    boxes.forEach(function(b,i){ b.classList.toggle('active', n>0 && i===n-1); });
+    caps.forEach(function(c,i){ c.classList.toggle('active', n>0 && i===n-1); });
+    chips.forEach(function(c,i){ c.classList.toggle('active', n>0 && i===n-1); });
+  }
+
+  function advance(){
+    if (cur === s3Index && s3Step < 5) { s3Step++; highlightStep(s3Step); return; }
+    goTo(cur+1);
+  }
+  function back(){
+    if (cur === s3Index && s3Step > 0) { s3Step--; highlightStep(s3Step); return; }
+    goTo(cur-1);
+  }
+
+  // step chip clicks + keyboard activation (slide 3)
+  document.querySelectorAll('#s3 .step-chip').forEach(function(chip){
+    function activate(e){
+      e.stopPropagation();
+      s3Step = parseInt(chip.getAttribute('data-step'),10);
+      highlightStep(s3Step);
+    }
+    chip.addEventListener('click', activate);
+    chip.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(e); }
+    });
+  });
+
+  // click-to-advance: right ~2/3 of viewport advances, left third goes back
+  document.querySelector('.deck').addEventListener('click', function(e){
+    if (document.getElementById('lightbox').classList.contains('open')) return;
+    var x = e.clientX / window.innerWidth;
+    if (x < 0.28) back(); else advance();
+  });
+
+  document.addEventListener('keydown', function(e){
+    var lb = document.getElementById('lightbox');
+    if (e.key === 'Escape' && lb.classList.contains('open')) { lb.classList.remove('open'); return; }
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); advance(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+  });
+
+  window.openLightbox = function(src){
+    document.getElementById('lightbox-img').src = src;
+    document.getElementById('lightbox').classList.add('open');
+  };
+
+  render();
+})();
+</script>
+
+</body>
+</html>
